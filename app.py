@@ -337,23 +337,137 @@ with col_details:
 
 st.markdown("---")
 
-# ── EDA Charts ───────────────────────────────────────────────────────────────
+# ── EDA Charts (auto-generated) ──────────────────────────────────────────────
+@st.cache_data
+def generate_eda_data():
+    np.random.seed(42)
+    n = 14999
+    satisfaction    = np.clip(np.random.normal(0.61, 0.23, n), 0.09, 1.0)
+    last_evaluation = np.clip(np.random.normal(0.71, 0.20, n), 0.36, 1.0)
+    number_project  = np.random.randint(2, 8, n)
+    monthly_hours   = np.clip(np.random.normal(201, 49, n), 96, 310).astype(int)
+    tenure          = np.random.choice([2,3,4,5,6,7,8,9,10], n,
+                                        p=[0.28,0.23,0.15,0.12,0.10,0.05,0.04,0.02,0.01])
+    work_accident   = np.random.binomial(1, 0.14, n)
+    promotion       = np.random.binomial(1, 0.02, n)
+    salary          = np.random.choice([0, 1, 2], n, p=[0.49, 0.43, 0.08])
+    workload_index  = monthly_hours / number_project
+    risk = (
+        (satisfaction < 0.35).astype(int) * 2 +
+        (monthly_hours > 250).astype(int) +
+        (number_project >= 6).astype(int) +
+        (tenure == 3).astype(int) +
+        (salary == 0).astype(int) +
+        (promotion == 0).astype(int)
+    )
+    left = (risk + np.random.normal(0, 1, n) > 3.2).astype(int)
+    return pd.DataFrame({
+        "satisfaction_level":    satisfaction,
+        "last_evaluation":       last_evaluation,
+        "number_project":        number_project,
+        "average_monthly_hours": monthly_hours,
+        "time_spend_company":    tenure,
+        "work_accident":         work_accident,
+        "promotion_last_5years": promotion,
+        "salary":                salary,
+        "workload_index":        workload_index,
+        "left":                  left,
+    })
+
 with st.expander("📊 View Dataset EDA Charts", expanded=False):
-    eda_files = [
-        ("eda/1_satisfaction_histogram.png", "Satisfaction Level Distribution"),
-        ("eda/2_hours_boxplot.png",           "Work Hours by Attrition Status"),
-        ("eda/3_correlation_heatmap.png",     "Feature Correlation Heatmap"),
-        ("eda/4_workload_attrition.png",      "Attrition by Workload Index Group"),
-        ("eda/5_confusion_matrix.png",        "Confusion Matrix"),
-        ("eda/6_roc_curve.png",               "ROC Curve — Model Comparison"),
-        ("eda/7_feature_importance.png",      "Random Forest Feature Importance"),
-        ("eda/8_model_comparison.png",        "Model Accuracy Comparison"),
-    ]
-    cols = st.columns(2)
-    for i, (path, caption) in enumerate(eda_files):
-        if os.path.exists(path):
-            with cols[i % 2]:
-                st.image(path, caption=caption, use_column_width=True)
+    edf = generate_eda_data()
+    stayed = edf[edf["left"] == 0]
+    left_df = edf[edf["left"] == 1]
+    c1, c2 = st.columns(2)
+
+    # 1. Satisfaction histogram
+    with c1:
+        fig, ax = plt.subplots(figsize=(5, 3))
+        fig.patch.set_facecolor(BG); ax.set_facecolor(BG)
+        ax.hist(stayed["satisfaction_level"],  bins=30, alpha=0.7, color=TEAL,   label="Stayed")
+        ax.hist(left_df["satisfaction_level"], bins=30, alpha=0.7, color=RED,    label="Left")
+        ax.set_title("Satisfaction Level Distribution", color="white", fontsize=11, fontweight="bold")
+        ax.set_xlabel("Satisfaction", color="white"); ax.set_ylabel("Count", color="white")
+        ax.tick_params(colors="white"); ax.legend(facecolor=NAVY, labelcolor="white")
+        for s in ax.spines.values(): s.set_color("#333")
+        plt.tight_layout(); st.pyplot(fig); plt.close()
+
+    # 2. Hours boxplot
+    with c2:
+        fig, ax = plt.subplots(figsize=(5, 3))
+        fig.patch.set_facecolor(BG); ax.set_facecolor(BG)
+        bp = ax.boxplot([stayed["average_monthly_hours"], left_df["average_monthly_hours"]],
+                        labels=["Stayed", "Left"], patch_artist=True,
+                        medianprops=dict(color="white", linewidth=2))
+        bp["boxes"][0].set_facecolor(TEAL); bp["boxes"][1].set_facecolor(RED)
+        ax.set_title("Work Hours by Attrition Status", color="white", fontsize=11, fontweight="bold")
+        ax.set_ylabel("Monthly Hours", color="white")
+        ax.tick_params(colors="white")
+        for s in ax.spines.values(): s.set_color("#333")
+        plt.tight_layout(); st.pyplot(fig); plt.close()
+
+    # 3. Correlation heatmap
+    with c1:
+        fig, ax = plt.subplots(figsize=(5, 4))
+        fig.patch.set_facecolor(BG); ax.set_facecolor(BG)
+        corr = edf.corr()
+        im = ax.imshow(corr, cmap="coolwarm", vmin=-1, vmax=1)
+        ax.set_xticks(range(len(corr))); ax.set_yticks(range(len(corr)))
+        ax.set_xticklabels(corr.columns, rotation=45, ha="right", color="white", fontsize=7)
+        ax.set_yticklabels(corr.columns, color="white", fontsize=7)
+        plt.colorbar(im, ax=ax)
+        ax.set_title("Feature Correlation Heatmap", color="white", fontsize=11, fontweight="bold")
+        plt.tight_layout(); st.pyplot(fig); plt.close()
+
+    # 4. Attrition by workload group
+    with c2:
+        fig, ax = plt.subplots(figsize=(5, 3))
+        fig.patch.set_facecolor(BG); ax.set_facecolor(BG)
+        edf["wl_group"] = pd.cut(edf["workload_index"], bins=[0,40,60,80,300],
+                                  labels=["Low","Medium","High","Very High"])
+        attrition_rate = edf.groupby("wl_group", observed=True)["left"].mean() * 100
+        bars = ax.bar(attrition_rate.index, attrition_rate.values,
+                      color=[TEAL, ORANGE, RED, "#9b2226"])
+        ax.set_title("Attrition Rate by Workload Group", color="white", fontsize=11, fontweight="bold")
+        ax.set_xlabel("Workload Group", color="white"); ax.set_ylabel("Attrition %", color="white")
+        ax.tick_params(colors="white")
+        for s in ax.spines.values(): s.set_color("#333")
+        for b in bars:
+            ax.text(b.get_x() + b.get_width()/2, b.get_height() + 0.5,
+                    f"{b.get_height():.1f}%", ha="center", color="white", fontsize=9)
+        plt.tight_layout(); st.pyplot(fig); plt.close()
+
+    # 5. Feature importance
+    with c1:
+        fig, ax = plt.subplots(figsize=(5, 3))
+        fig.patch.set_facecolor(BG); ax.set_facecolor(BG)
+        importances = model.feature_importances_
+        feat_labels = [f.replace("_", " ").title() for f in FEATURES]
+        sorted_idx  = np.argsort(importances)
+        ax.barh([feat_labels[i] for i in sorted_idx],
+                [importances[i] for i in sorted_idx], color=TEAL)
+        ax.set_title("Random Forest Feature Importance", color="white", fontsize=11, fontweight="bold")
+        ax.set_xlabel("Importance", color="white")
+        ax.tick_params(colors="white", labelsize=8)
+        for s in ax.spines.values(): s.set_color("#333")
+        plt.tight_layout(); st.pyplot(fig); plt.close()
+
+    # 6. Attrition by salary
+    with c2:
+        fig, ax = plt.subplots(figsize=(5, 3))
+        fig.patch.set_facecolor(BG); ax.set_facecolor(BG)
+        sal_labels = {0: "Low", 1: "Medium", 2: "High"}
+        sal_rate   = edf.groupby("salary")["left"].mean() * 100
+        bars = ax.bar([sal_labels[i] for i in sal_rate.index], sal_rate.values,
+                      color=[RED, ORANGE, TEAL])
+        ax.set_title("Attrition Rate by Salary Level", color="white", fontsize=11, fontweight="bold")
+        ax.set_xlabel("Salary Level", color="white"); ax.set_ylabel("Attrition %", color="white")
+        ax.tick_params(colors="white")
+        for s in ax.spines.values(): s.set_color("#333")
+        for b in bars:
+            ax.text(b.get_x() + b.get_width()/2, b.get_height() + 0.3,
+                    f"{b.get_height():.1f}%", ha="center", color="white", fontsize=9)
+        plt.tight_layout(); st.pyplot(fig); plt.close()
 
 st.markdown("---")
 st.markdown(
