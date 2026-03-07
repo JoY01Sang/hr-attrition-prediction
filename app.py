@@ -12,6 +12,82 @@ import matplotlib.pyplot as plt
 import joblib
 import os
 
+# ── Login Credentials (demo) ─────────────────────────────────────────────────
+USERS = {
+    "admin":      "admin123",
+    "hr_manager": "hr2024",
+    "analyst":    "data456",
+}
+
+def login_page():
+    st.markdown("""
+    <style>
+        .stApp { background-color: #0f1923; color: #e0e0e0; }
+        .stTextInput label { color: #8a9bb0 !important; font-size: 13px !important; }
+        .stTextInput input {
+            background-color: #0d1117 !important;
+            color: #e0e0e0 !important;
+            border: 1px solid #028090 !important;
+            border-radius: 8px !important;
+        }
+        .stButton > button {
+            background-color: #00a896 !important;
+            color: white !important;
+            font-weight: 700 !important;
+            border: none !important;
+            border-radius: 8px !important;
+            width: 100% !important;
+            padding: 10px !important;
+            font-size: 15px !important;
+        }
+        .stButton > button:hover { background-color: #028090 !important; }
+    </style>
+    """, unsafe_allow_html=True)
+
+    st.markdown("<br><br>", unsafe_allow_html=True)
+    st.markdown("""
+    <div style='text-align:center; margin-bottom:24px;'>
+        <div style='font-size:48px;'>👥</div>
+        <div style='font-size:28px; font-weight:800; color:#00a896;'>HR Attrition Predictor</div>
+        <div style='font-size:14px; color:#8a9bb0; margin-top:6px;'>AI-Powered Employee Retention System</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    col1, col2, col3 = st.columns([1, 1.2, 1])
+    with col2:
+        with st.container():
+            st.markdown("""
+            <div style='background:#1a2744; border:1px solid #028090; border-radius:16px;
+                        padding:32px; box-shadow:0 8px 32px rgba(0,168,150,0.15);'>
+            </div>
+            """, unsafe_allow_html=True)
+            username  = st.text_input("👤 Username", placeholder="Enter your username")
+            password  = st.text_input("🔑 Password", type="password", placeholder="Enter your password")
+            login_btn = st.button("🔐  Sign In")
+
+            if login_btn:
+                if username in USERS and USERS[username] == password:
+                    st.session_state["logged_in"] = True
+                    st.session_state["username"]   = username
+                    st.rerun()
+                else:
+                    st.error("❌ Invalid username or password.")
+
+            st.markdown("""
+            <div style='text-align:center; margin-top:16px; color:#8a9bb0; font-size:12px;'>
+                Demo: <b style='color:#00a896'>admin</b> / <b style='color:#00a896'>admin123</b>
+            </div>
+            """, unsafe_allow_html=True)
+
+
+# ── Auth Gate ────────────────────────────────────────────────────────────────
+if "logged_in" not in st.session_state:
+    st.session_state["logged_in"] = False
+
+if not st.session_state["logged_in"]:
+    login_page()
+    st.stop()
+
 # ── Auto-train if model files are missing ────────────────────────────────────
 def train_and_save_model():
     from sklearn.ensemble import RandomForestClassifier
@@ -258,6 +334,13 @@ st.markdown("---")
 # ── Sidebar ──────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("### ⚙️ Employee Profile")
+    st.markdown(
+        f'<div style="color:#8a9bb0; font-size:12px; margin-bottom:4px;">👤 Logged in as <b style="color:#00a896">{st.session_state.get("username","")}</b></div>',
+        unsafe_allow_html=True
+    )
+    if st.button("🚪 Logout"):
+        st.session_state["logged_in"] = False
+        st.rerun()
     st.markdown("---")
 
     satisfaction  = st.slider("Satisfaction Level", 0.0, 1.0, 0.50, 0.01)
